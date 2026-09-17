@@ -1,0 +1,64 @@
+// use prisma-8
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt temporal.updatedAt()
+
+  projects Project[]
+}
+
+model Project {
+  id        Int      @id @default(autoincrement())
+  name      String
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  datasets    Dataset[]
+  experiments Experiment[]
+
+  createdAt DateTime @default(now())
+  updatedAt temporal.updatedAt()
+}
+
+model Dataset {
+  id           Int      @id @default(autoincrement())
+  name         String
+  fileUrl      String?
+  rows         Int?
+  columns      Int?
+  targetColumn String?
+  problemType  String?
+  profileJson  Json?
+
+  projectId Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  experiments Experiment[]
+
+  createdAt DateTime @default(now())
+  updatedAt temporal.updatedAt()
+}
+
+model Experiment {
+  id          Int      @id @default(autoincrement())
+  name        String?
+  model       String
+  status      String   @default("PENDING")
+
+  configJson  Json?
+  metricsJson Json?
+  resultJson  Json?
+
+  projectId Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  datasetId Int
+  dataset   Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+}
