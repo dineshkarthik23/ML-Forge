@@ -1,0 +1,66 @@
+from io import BytesIO
+
+import pandas as pd
+from fastapi import FastAPI, File, HTTPException, UploadFile
+
+from profiler import profile_dataframe
+
+
+app = FastAPI(
+    title="MLForge ML Worker",
+    version="0.1.0",
+)
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "service": "ml-worker",
+    }
+
+
+@app.post("/profile")
+async def profile(file: UploadFile = File(...)):
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required",
+        )
+
+    if not file.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are supported",
+        )
+
+    try:
+        contents = await file.read()
+
+        df = pd.read_csv(BytesIO(contents))
+
+        if df.empty:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV contains no rows",
+            )
+
+        return profile_dataframe(df)
+
+    except pd.errors.EmptyDataError:
+        raise HTTPException(
+            status_code=400,
+            detail="CSV file is empty",
+        )
+
+    except pd.errors.ParserError:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not parse CSV file",
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Failed to process CSV: {str(exc)}",
+        )
