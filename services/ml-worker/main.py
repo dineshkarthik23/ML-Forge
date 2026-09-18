@@ -1,7 +1,7 @@
 from io import BytesIO
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from profiler import profile_dataframe
 
@@ -21,7 +21,10 @@ def health():
 
 
 @app.post("/profile")
-async def profile(file: UploadFile = File(...)):
+async def profile(
+    file: UploadFile = File(...),
+    targetColumn: str | None = Form(None),
+):
     if not file.filename:
         raise HTTPException(
             status_code=400,
@@ -45,7 +48,10 @@ async def profile(file: UploadFile = File(...)):
                 detail="CSV contains no rows",
             )
 
-        return profile_dataframe(df)
+        return profile_dataframe(
+            df,
+            targetColumn,
+        )
 
     except pd.errors.EmptyDataError:
         raise HTTPException(
