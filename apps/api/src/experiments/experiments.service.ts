@@ -160,4 +160,58 @@ export class ExperimentsService {
       })
       .all();
   }
+
+  async compare(projectId: number, datasetId: number) {
+    const dataset = await db.orm.public.Dataset
+      .where({ id: datasetId })
+      .first();
+
+    if (!dataset) {
+      throw new NotFoundException('Dataset not found');
+    }
+
+    if (dataset.projectId !== projectId) {
+      throw new NotFoundException(
+        'Dataset does not belong to this project',
+      );
+    }
+
+    const experiments = await db.orm.public.Experiment
+      .where({ projectId, datasetId })
+      .all();
+
+    return {
+      datasetId,
+      projectId,
+      datasetName: dataset.name,
+      targetColumn: dataset.targetColumn,
+      problemType: dataset.problemType,
+      experimentCount: experiments.length,
+
+      experiments: experiments.map((experiment) => {
+        const metrics = experiment.metricsJson as Record<
+          string,
+          number | null
+        >;
+
+        return {
+          id: experiment.id,
+          model: experiment.model,
+          status: experiment.status,
+          metrics: {
+            accuracy: metrics.accuracy ?? null,
+            precision: metrics.precision ?? null,
+            recall: metrics.recall ?? null,
+            f1: metrics.f1 ?? null,
+            roc_auc: metrics.roc_auc ?? null,
+          },
+          testSamples: experiment.resultJson
+            ? (experiment.resultJson as { testSamples?: number }).testSamples ?? null
+            : null,
+          createdAt: experiment.createdAt,
+          completedAt: experiment.completedAt,
+        };
+      }),
+    };
+  }
 }
