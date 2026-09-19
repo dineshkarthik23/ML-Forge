@@ -2,7 +2,11 @@ from io import BytesIO
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from preprocess import preprocess_dataframe
+from preprocess import (
+    prepare_training_data,
+    preprocess_dataframe,
+)
+from trainer import train_classification_models
 from profiler import profile_dataframe
 
 
@@ -127,4 +131,68 @@ async def preprocess(
         raise HTTPException(
             status_code=500,
             detail=f"Preprocessing failed: {str(exc)}",
+        )
+
+@app.post("/train")
+async def train(
+    file: UploadFile = File(...),
+    targetColumn: str = Form(...),
+):
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required",
+        )
+
+    if not file.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are supported",
+        )
+
+    try:
+        contents = await file.read()
+
+        df = pd.read_csv(
+            BytesIO(contents)
+        )
+
+        if df.empty:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV contains no rows",
+            )
+
+        X, y = prepare_training_data(
+            df,
+            targetColumn,
+        )
+
+        return train_classification_models(
+            X,
+            y,
+        )
+
+    except pd.errors.EmptyDataError:
+        raise HTTPException(
+            status_code=400,
+            detail="CSV file is empty",
+        )
+
+    except pd.errors.ParserError:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not parse CSV file",
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Training failed: {str(exc)}",
         )
