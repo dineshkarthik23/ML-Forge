@@ -2,7 +2,7 @@ from io import BytesIO
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-
+from preprocess import preprocess_dataframe
 from profiler import profile_dataframe
 
 
@@ -69,4 +69,62 @@ async def profile(
         raise HTTPException(
             status_code=400,
             detail=f"Failed to process CSV: {str(exc)}",
+        )
+@app.post("/preprocess")
+async def preprocess(
+    file: UploadFile = File(...),
+    targetColumn: str = Form(...),
+):
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required",
+        )
+
+    if not file.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are supported",
+        )
+
+    try:
+        contents = await file.read()
+
+        df = pd.read_csv(
+            BytesIO(contents)
+        )
+
+        if df.empty:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV contains no rows",
+            )
+
+        return preprocess_dataframe(
+            df,
+            targetColumn,
+        )
+
+    except pd.errors.EmptyDataError:
+        raise HTTPException(
+            status_code=400,
+            detail="CSV file is empty",
+        )
+
+    except pd.errors.ParserError:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not parse CSV file",
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Preprocessing failed: {str(exc)}",
         )
