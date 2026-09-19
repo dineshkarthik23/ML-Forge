@@ -34,4 +34,18 @@ export class ExperimentsController {
   ) {
     return this.experimentsService.compare(projectId, datasetId);
   }
+  
+  @Get('train/jobs/:jobId')
+  getTrainingJobStatus(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('datasetId', ParseIntPipe) datasetId: number,
+    @Param('jobId') jobId: string,
+  ) {
+    return this.experimentsService.getTrainingJobStatus(
+      projectId,
+      datasetId,
+      jobId,
+    );
+  }
 }
+  

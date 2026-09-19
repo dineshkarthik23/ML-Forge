@@ -2,30 +2,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
 import { db } from '../prisma/db.js';
-import { firstValueFrom } from 'rxjs';
-import { readFile } from 'fs/promises';
-import { Temporal } from 'temporal-polyfill/full';
-
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 @Injectable()
 export class ExperimentsService {
   constructor(
-    private readonly httpService: HttpService,
-  ) {}
+    @InjectQueue('ml-training')
+    private readonly trainingQueue: Queue,
+  ) { }
 
-  async train(
-    projectId: number,
-    datasetId: number,
-  ) {
+  async train(projectId: number, datasetId: number) {
     const dataset = await db.orm.public.Dataset
       .where({ id: datasetId })
       .first();
 
     if (!dataset) {
-      throw new NotFoundException(
-        'Dataset not found',
-      );
+      throw new NotFoundException('Dataset not found');
     }
 
     if (dataset.projectId !== projectId) {
@@ -35,9 +28,7 @@ export class ExperimentsService {
     }
 
     if (!dataset.fileUrl) {
-      throw new NotFoundException(
-        'Dataset file not found',
-      );
+      throw new NotFoundException('Dataset file not found');
     }
 
     if (!dataset.targetColumn) {
@@ -52,100 +43,88 @@ export class ExperimentsService {
       );
     }
 
-    const buffer = await readFile(
-      dataset.fileUrl,
-    );
-
-    const formData = new FormData();
-
-    formData.append(
-      'file',
-      new Blob([buffer], {
-        type: 'text/csv',
-      }),
-      dataset.name,
-    );
-
-    formData.append(
-      'targetColumn',
-      dataset.targetColumn,
-    );
-
-    const workerUrl =
-      process.env.ML_WORKER_URL ??
-      'http://localhost:8000';
-
-    const response = await firstValueFrom(
-      this.httpService.post(
-        `${workerUrl}/train`,
-        formData,
-      ),
-    );
-
-    const result = response.data;
-
-    const createdExperiments = [];
-
-    for (const [
-      modelName,
-      modelResult,
-    ] of Object.entries(result.models) as [
-      string,
+    const job = await this.trainingQueue.add(
+      'train-dataset',
       {
-        metrics: Record<string, number | null>;
-        testSamples: number;
+        projectId,
+        datasetId,
       },
-    ][]) {
-      const experiment =
-        await db.orm.public.Experiment.create({
-          name: `${modelName} - ${dataset.name}`,
-          model: modelName,
-          status: 'COMPLETED',
+    );
 
-          configJson: {
-            problemType:
-              result.problemType,
-            targetColumn:
-              dataset.targetColumn,
-            trainSamples:
-              result.trainSamples,
-            testSamples:
-              result.testSamples,
-            featureCount:
-              result.featureCount,
-          },
+    return {
+      message: 'Training job queued',
+      jobId: job.id,
+      datasetId,
+      projectId,
+      status: 'QUEUED',
+    };
+  }
+  
+  async getTrainingJobStatus(
+    projectId: number,
+    datasetId: number,
+    jobId: string,
+  ) {
+    const dataset = await db.orm.public.Dataset
+      .where({ id: datasetId })
+      .first();
 
-          metricsJson:
-            modelResult.metrics,
+    if (!dataset) {
+      throw new NotFoundException('Dataset not found');
+    }
 
-          resultJson: {
-            testSamples:
-              modelResult.testSamples,
-          },
-
-          projectId,
-          datasetId,
-          completedAt: Temporal.Now.instant(),
-        });
-
-      createdExperiments.push(
-        experiment,
+    if (dataset.projectId !== projectId) {
+      throw new NotFoundException(
+        'Dataset does not belong to this project',
       );
     }
 
+    const job = await this.trainingQueue.getJob(jobId);
+
+    if (!job) {
+      throw new NotFoundException('Training job not found');
+    }
+
+    const state = await job.getState();
+
+    let status:
+      | 'QUEUED'
+      | 'ACTIVE'
+      | 'COMPLETED'
+      | 'FAILED';
+
+    switch (state) {
+      case 'waiting':
+      case 'delayed':
+        status = 'QUEUED';
+        break;
+
+      case 'active':
+        status = 'ACTIVE';
+        break;
+
+      case 'completed':
+        status = 'COMPLETED';
+        break;
+
+      case 'failed':
+        status = 'FAILED';
+        break;
+
+      default:
+        status = 'QUEUED';
+    }
+
     return {
+      jobId: job.id,
       datasetId,
       projectId,
-      problemType:
-        result.problemType,
-      trainSamples:
-        result.trainSamples,
-      testSamples:
-        result.testSamples,
-      featureCount:
-        result.featureCount,
-      experiments:
-        createdExperiments,
+      status,
+      progress: job.progress,
+      failedReason: job.failedReason ?? null,
+      finishedOn: job.finishedOn
+        ? new Date(job.finishedOn)
+        : null,
     };
   }
 
