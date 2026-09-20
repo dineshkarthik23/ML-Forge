@@ -3,7 +3,6 @@ import type { Job } from 'bullmq';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { readFile } from 'fs/promises';
-import { NotFoundException } from '@nestjs/common';
 
 import { db } from '../prisma/db.js';
 import { Temporal } from 'temporal-polyfill/full';
@@ -24,118 +23,146 @@ export class TrainingProcessor extends WorkerHost {
   ) {
     const { projectId, datasetId } = job.data;
 
-    console.log(
-      `[TrainingProcessor] Starting job ${job.id} for dataset ${datasetId}`,
-    );
-
-    const dataset = await db.orm.public.Dataset
-      .where({ id: datasetId })
-      .first();
-
-    if (!dataset) {
-      throw new NotFoundException('Dataset not found');
-    }
-
-    if (dataset.projectId !== projectId) {
-      throw new NotFoundException(
-        'Dataset does not belong to this project',
+    try {
+      console.log(
+        `[TrainingProcessor] Starting job ${job.id} for dataset ${datasetId}`,
       );
-    }
 
-    if (!dataset.fileUrl) {
-      throw new NotFoundException('Dataset file not found');
-    }
+      await job.updateProgress(10);
 
-    if (!dataset.targetColumn) {
-      throw new NotFoundException(
-        'Target column has not been selected',
+      const dataset = await db.orm.public.Dataset
+        .where({ id: datasetId })
+        .first();
+
+      if (!dataset) {
+        throw new Error('Dataset not found');
+      }
+
+      if (dataset.projectId !== projectId) {
+        throw new Error(
+          'Dataset does not belong to this project',
+        );
+      }
+
+      if (!dataset.fileUrl) {
+        throw new Error('Dataset file not found');
+      }
+
+      if (!dataset.targetColumn) {
+        throw new Error(
+          'Target column has not been selected',
+        );
+      }
+
+      if (dataset.problemType !== 'classification') {
+        throw new Error(
+          'Only classification is supported currently',
+        );
+      }
+
+      await job.updateProgress(25);
+
+      const buffer = await readFile(dataset.fileUrl);
+
+      const formData = new FormData();
+
+      formData.append(
+        'file',
+        new Blob([buffer], {
+          type: 'text/csv',
+        }),
+        dataset.name,
       );
-    }
 
-    if (dataset.problemType !== 'classification') {
-      throw new NotFoundException(
-        'Only classification is supported currently',
+      formData.append(
+        'targetColumn',
+        dataset.targetColumn,
       );
+
+      await job.updateProgress(30);
+
+      const workerUrl =
+        process.env.ML_WORKER_URL ??
+        'http://localhost:8000';
+
+      const response = await firstValueFrom(
+        this.httpService.post(
+          `${workerUrl}/train`,
+          formData,
+        ),
+      );
+
+      const result = response.data;
+
+      await job.updateProgress(80);
+
+      const createdExperiments = [];
+
+      for (const [
+        modelName,
+        modelResult,
+      ] of Object.entries(result.models) as [
+        string,
+        {
+          metrics: Record<string, number | null>;
+          testSamples: number;
+        },
+      ][]) {
+        const experiment =
+          await db.orm.public.Experiment.create({
+            name: `${modelName} - ${dataset.name}`,
+            model: modelName,
+            status: 'COMPLETED',
+
+            configJson: {
+              problemType: result.problemType,
+              targetColumn: dataset.targetColumn,
+              trainSamples: result.trainSamples,
+              testSamples: result.testSamples,
+              featureCount: result.featureCount,
+            },
+
+            metricsJson: modelResult.metrics,
+
+            resultJson: {
+              testSamples: modelResult.testSamples,
+            },
+
+            projectId,
+            datasetId,
+
+            completedAt: Temporal.Now.instant(),
+          });
+
+        createdExperiments.push(experiment);
+      }
+
+      await job.updateProgress(95);
+
+      await job.updateProgress(100);
+
+      console.log(
+        `[TrainingProcessor] Completed job ${job.id}`,
+      );
+
+      return {
+        datasetId,
+        projectId,
+        experiments: createdExperiments.map(
+          (experiment) => experiment.id,
+        ),
+      };
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unknown training error';
+
+      console.error(
+        `[TrainingProcessor] Job ${job.id} failed: ${message}`,
+      );
+
+      throw error;
     }
-
-    const buffer = await readFile(dataset.fileUrl);
-
-    const formData = new FormData();
-
-    formData.append(
-      'file',
-      new Blob([buffer], { type: 'text/csv' }),
-      dataset.name,
-    );
-
-    formData.append(
-      'targetColumn',
-      dataset.targetColumn,
-    );
-
-    const workerUrl =
-      process.env.ML_WORKER_URL ?? 'http://localhost:8000';
-
-    const response = await firstValueFrom(
-      this.httpService.post(
-        `${workerUrl}/train`,
-        formData,
-      ),
-    );
-
-    const result = response.data;
-
-    const createdExperiments = [];
-
-    for (const [
-      modelName,
-      modelResult,
-    ] of Object.entries(result.models) as [
-      string,
-      {
-        metrics: Record<string, number | null>;
-        testSamples: number;
-      },
-    ][]) {
-      const experiment =
-        await db.orm.public.Experiment.create({
-          name: `${modelName} - ${dataset.name}`,
-          model: modelName,
-          status: 'COMPLETED',
-
-          configJson: {
-            problemType: result.problemType,
-            targetColumn: dataset.targetColumn,
-            trainSamples: result.trainSamples,
-            testSamples: result.testSamples,
-            featureCount: result.featureCount,
-          },
-
-          metricsJson: modelResult.metrics,
-
-          resultJson: {
-            testSamples: modelResult.testSamples,
-          },
-
-          projectId,
-          datasetId,
-
-          completedAt: Temporal.Now.instant(),
-        });
-
-      createdExperiments.push(experiment);
-    }
-
-    console.log(
-      `[TrainingProcessor] Completed job ${job.id}`,
-    );
-
-    return {
-      datasetId,
-      projectId,
-      experiments: createdExperiments.map(
-        (experiment) => experiment.id,
-      ),
-    };
   }
 }

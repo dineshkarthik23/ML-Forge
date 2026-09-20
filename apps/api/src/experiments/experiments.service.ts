@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,7 +29,9 @@ export class ExperimentsService {
     }
 
     if (!dataset.fileUrl) {
-      throw new NotFoundException('Dataset file not found');
+      throw new NotFoundException(
+        'Dataset file not found',
+      );
     }
 
     if (!dataset.targetColumn) {
@@ -43,14 +46,39 @@ export class ExperimentsService {
       );
     }
 
+    const jobId = `train-project-${projectId}-dataset-${datasetId}`;
+
+    const existingJob = await this.trainingQueue.getJob(jobId);
+
+    if (existingJob) {
+      const state = await existingJob.getState();
+
+      if (
+        state === 'waiting' ||
+        state === 'active' ||
+        state === 'delayed'
+      ) {
+        throw new ConflictException(
+          'Training is already in progress for this dataset',
+        );
+      }
+
+      await existingJob.remove();
+    }
+
     const job = await this.trainingQueue.add(
       'train-dataset',
       {
         projectId,
         datasetId,
       },
-    );
+      {
+        jobId,
 
+        removeOnComplete: false,
+        removeOnFail: false,
+      },
+    );
     return {
       message: 'Training job queued',
       jobId: job.id,
@@ -59,7 +87,7 @@ export class ExperimentsService {
       status: 'QUEUED',
     };
   }
-  
+
   async getTrainingJobStatus(
     projectId: number,
     datasetId: number,
