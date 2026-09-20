@@ -85,14 +85,23 @@ export class TrainingProcessor extends WorkerHost {
         process.env.ML_WORKER_URL ??
         'http://localhost:8000';
 
-      const response = await firstValueFrom(
-        this.httpService.post(
-          `${workerUrl}/train`,
-          formData,
-        ),
-      );
+      let result;
 
-      const result = response.data;
+      try {
+        const response = await firstValueFrom(
+          this.httpService.post(`${workerUrl}/train`, formData),
+        );
+
+        result = response.data;
+      } catch (error: any) {
+        const workerMessage =
+          error?.response?.data?.detail ??
+          error?.response?.data?.message ??
+          error?.message ??
+          'ML worker training request failed';
+
+        throw new Error(`ML worker: ${workerMessage}`);
+      }
 
       await job.updateProgress(80);
 

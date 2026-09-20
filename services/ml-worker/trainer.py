@@ -13,28 +13,75 @@ from sklearn.model_selection import train_test_split
 
 from xgboost import XGBClassifier
 
+def validate_classification_target(
+    df: pd.DataFrame,
+    target_column: str,
+) -> None:
+    """Validate the target column before classification training."""
+
+    if not target_column:
+        raise ValueError(
+            "Target column must be provided"
+        )
+
+    if target_column not in df.columns:
+        raise ValueError(
+            f"Target column '{target_column}' does not exist in the dataset"
+        )
+
+    target = df[target_column]
+
+    if target.isna().all():
+        raise ValueError(
+            f"Target column '{target_column}' contains only missing values"
+        )
+
+    missing_count = int(target.isna().sum())
+
+    if missing_count > 0:
+        raise ValueError(
+            f"Target column '{target_column}' contains "
+            f"{missing_count} missing values"
+        )
+
+    unique_count = int(target.nunique(dropna=True))
+
+    if unique_count < 2:
+        raise ValueError(
+            "Target must contain at least two classes"
+        )
+
+    if unique_count > 20:
+        raise ValueError(
+            "Classification target cannot contain more than 20 classes"
+        )
 
 def train_classification_models(
     X: pd.DataFrame,
     y: pd.Series,
 ) -> dict:
 
-    if len(X) < 4:
+    if len(X) < 10:
         raise ValueError(
-            "Dataset must contain at least 4 rows"
+            "Dataset must contain at least 10 rows "
+            "for the default 80/20 stratified split"
         )
 
-    # Convert target to numeric labels when possible
     if not pd.api.types.is_numeric_dtype(y):
         y = pd.Series(
             pd.factorize(y)[0],
             index=y.index,
         )
 
-    # Make sure we have at least two classes
     if y.nunique() < 2:
         raise ValueError(
             "Target must contain at least two classes"
+        )
+    class_counts = y.value_counts()
+
+    if class_counts.min() < 2:
+        raise ValueError(
+            "Each target class must contain at least 2 samples"
         )
 
     X_train, X_test, y_train, y_test = train_test_split(

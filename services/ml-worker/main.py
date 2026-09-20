@@ -6,7 +6,10 @@ from preprocess import (
     prepare_training_data,
     preprocess_dataframe,
 )
-from trainer import train_classification_models
+from trainer import (
+    train_classification_models,
+    validate_classification_target,
+)
 from profiler import profile_dataframe
 
 
@@ -162,7 +165,10 @@ async def train(
                 status_code=400,
                 detail="CSV contains no rows",
             )
-
+        validate_classification_target(
+            df,
+            targetColumn,
+        )
         X, y = prepare_training_data(
             df,
             targetColumn,
