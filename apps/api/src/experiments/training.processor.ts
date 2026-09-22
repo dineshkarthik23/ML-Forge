@@ -115,20 +115,47 @@ export class TrainingProcessor extends WorkerHost {
         {
           metrics: Record<string, number | null>;
           testSamples: number;
+          hyperparameters: Record<string, string | number | boolean | null>;
         },
       ][]) {
         const experiment =
           await db.orm.public.Experiment.create({
             name: `${modelName} - ${dataset.name}`,
             model: modelName,
+            
             status: 'COMPLETED',
 
             configJson: {
               problemType: result.problemType,
               targetColumn: dataset.targetColumn,
-              trainSamples: result.trainSamples,
-              testSamples: result.testSamples,
-              featureCount: result.featureCount,
+
+              split: {
+                testSize: 0.2,
+                randomState: 42,
+                stratified: true,
+              },
+
+              preprocessing: {
+                numeric: {
+                  imputation: 'median',
+                  scaling: 'standard',
+                },
+                categorical: {
+                  imputation: 'most_frequent',
+                  encoding: 'one_hot',
+                },
+              },
+
+              model: {
+                name: modelName,
+                hyperparameters: modelResult.hyperparameters,
+              },
+
+              dataset: {
+                trainSamples: result.trainSamples,
+                testSamples: result.testSamples,
+                featureCount: result.featureCount,
+              },
             },
 
             metricsJson: modelResult.metrics,

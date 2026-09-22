@@ -1,4 +1,5 @@
 import pandas as pd
+import math
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
@@ -55,6 +56,26 @@ def validate_classification_target(
         raise ValueError(
             "Classification target cannot contain more than 20 classes"
         )
+
+def make_json_safe(value):
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        return value
+
+    if isinstance(value, dict):
+        return {
+            key: make_json_safe(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, (list, tuple)):
+        return [
+            make_json_safe(item)
+            for item in value
+        ]
+
+    return value
 
 def train_classification_models(
     X: pd.DataFrame,
@@ -175,8 +196,9 @@ def train_classification_models(
             metrics["roc_auc"] = None
 
         results[model_name] = {
-            "metrics": metrics,
+            "metrics": make_json_safe(metrics),
             "testSamples": int(len(y_test)),
+            "hyperparameters": make_json_safe(model.get_params()),
         }
 
     return {
