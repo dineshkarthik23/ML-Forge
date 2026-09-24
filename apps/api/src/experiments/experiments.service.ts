@@ -62,8 +62,37 @@ export class ExperimentsService {
           'Training is already in progress for this dataset',
         );
       }
-
       await existingJob.remove();
+    }
+
+    const modelNames = [
+      'logistic_regression',
+      'random_forest',
+      'xgboost',
+    ];
+
+    const experiments = [];
+
+    for (const model of modelNames) {
+      const experiment = await db.orm.public.Experiment.create({
+        name: `${model} - ${dataset.name}`,
+        model,
+        status: 'PENDING',
+
+        configJson: {
+          problemType: dataset.problemType,
+          targetColumn: dataset.targetColumn,
+
+          model: {
+            name: model,
+          },
+        },
+
+        projectId,
+        datasetId,
+      });
+
+      experiments.push(experiment);
     }
 
     const job = await this.trainingQueue.add(
@@ -71,6 +100,9 @@ export class ExperimentsService {
       {
         projectId,
         datasetId,
+        experimentIds: experiments.map(
+          (experiment) => experiment.id,
+        ),
       },
       {
         jobId,
@@ -79,11 +111,17 @@ export class ExperimentsService {
         removeOnFail: false,
       },
     );
+
     return {
       message: 'Training job queued',
       jobId: job.id,
       datasetId,
       projectId,
+
+      experimentIds: experiments.map(
+        (experiment) => experiment.id,
+      ),
+
       status: 'QUEUED',
     };
   }

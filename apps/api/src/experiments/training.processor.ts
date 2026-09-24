@@ -19,14 +19,27 @@ export class TrainingProcessor extends WorkerHost {
     job: Job<{
       projectId: number;
       datasetId: number;
+      experimentIds: number[];
     }>,
   ) {
-    const { projectId, datasetId } = job.data;
+    const {
+      projectId,
+      datasetId,
+      experimentIds,
+    } = job.data;
 
     try {
       console.log(
         `[TrainingProcessor] Starting job ${job.id} for dataset ${datasetId}`,
       );
+
+      for (const experimentId of experimentIds) {
+        await db.orm.public.Experiment
+          .where({ id: experimentId })
+          .update({
+            status: 'RUNNING',
+          });
+      }
 
       await job.updateProgress(10);
 
@@ -89,7 +102,10 @@ export class TrainingProcessor extends WorkerHost {
 
       try {
         const response = await firstValueFrom(
-          this.httpService.post(`${workerUrl}/train`, formData),
+          this.httpService.post(
+            `${workerUrl}/train`,
+            formData,
+          ),
         );
 
         result = response.data;
@@ -100,12 +116,18 @@ export class TrainingProcessor extends WorkerHost {
           error?.message ??
           'ML worker training request failed';
 
-        throw new Error(`ML worker: ${workerMessage}`);
+        throw new Error(
+          `ML worker: ${workerMessage}`,
+        );
       }
 
       await job.updateProgress(80);
 
-      const createdExperiments = [];
+      const modelExperimentMap: Record<string, number> = {
+        logistic_regression: experimentIds[0],
+        random_forest: experimentIds[1],
+        xgboost: experimentIds[2],
+      };
 
       for (const [
         modelName,
@@ -115,18 +137,29 @@ export class TrainingProcessor extends WorkerHost {
         {
           metrics: Record<string, number | null>;
           testSamples: number;
-          hyperparameters: Record<string, string | number | boolean | null>;
+          hyperparameters: Record<
+            string,
+            string | number | boolean | null
+          >;
         },
       ][]) {
-        const experiment =
-          await db.orm.public.Experiment.create({
-            name: `${modelName} - ${dataset.name}`,
-            model: modelName,
-            
+        const experimentId =
+          modelExperimentMap[modelName];
+
+        if (!experimentId) {
+          throw new Error(
+            `No experiment found for model: ${modelName}`,
+          );
+        }
+
+        await db.orm.public.Experiment
+          .where({ id: experimentId })
+          .update({
             status: 'COMPLETED',
 
             configJson: {
               problemType: result.problemType,
+
               targetColumn: dataset.targetColumn,
 
               split: {
@@ -140,6 +173,7 @@ export class TrainingProcessor extends WorkerHost {
                   imputation: 'median',
                   scaling: 'standard',
                 },
+
                 categorical: {
                   imputation: 'most_frequent',
                   encoding: 'one_hot',
@@ -164,13 +198,8 @@ export class TrainingProcessor extends WorkerHost {
               testSamples: modelResult.testSamples,
             },
 
-            projectId,
-            datasetId,
-
             completedAt: Temporal.Now.instant(),
           });
-
-        createdExperiments.push(experiment);
       }
 
       await job.updateProgress(95);
@@ -184,9 +213,8 @@ export class TrainingProcessor extends WorkerHost {
       return {
         datasetId,
         projectId,
-        experiments: createdExperiments.map(
-          (experiment) => experiment.id,
-        ),
+
+        experiments: experimentIds,
       };
     } catch (error) {
       const message =
@@ -197,6 +225,25 @@ export class TrainingProcessor extends WorkerHost {
       console.error(
         `[TrainingProcessor] Job ${job.id} failed: ${message}`,
       );
+
+      for (const experimentId of experimentIds) {
+        try {
+          await db.orm.public.Experiment
+            .where({ id: experimentId })
+            .update({
+              status: 'FAILED',
+
+              resultJson: {
+                error: message,
+              },
+            });
+        } catch (updateError) {
+          console.error(
+            `[TrainingProcessor] Failed to mark experiment ${experimentId} as FAILED`,
+            updateError,
+          );
+        }
+      }
 
       throw error;
     }
