@@ -87,7 +87,24 @@ export interface ExperimentMetrics {
 export interface ExperimentConfig {
   problemType?: string;
   targetColumn?: string;
-  model?: { name?: string };
+  split?: {
+    testSize?: number;
+    randomState?: number;
+    stratified?: boolean;
+  };
+  preprocessing?: {
+    numeric?: { imputation?: string; scaling?: string };
+    categorical?: { imputation?: string; encoding?: string };
+  };
+  model?: {
+    name?: string;
+    hyperparameters?: Record<string, string | number | boolean | null>;
+  };
+  dataset?: {
+    trainSamples?: number;
+    testSamples?: number;
+    featureCount?: number;
+  };
 }
 
 export interface ExperimentResult {
