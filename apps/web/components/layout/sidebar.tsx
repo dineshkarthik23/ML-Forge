@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Activity,
   Database,
@@ -12,13 +13,20 @@ import {
 } from "lucide-react";
 
 const navigation = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard, active: true },
+  { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Projects", href: "/projects", icon: FolderKanban },
   { name: "Datasets", href: "/datasets", icon: Database },
   { name: "Experiments", href: "/experiments", icon: FlaskConical },
 ];
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
+  function isActive(href: string) {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(href + "/");
+  }
+
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-800 bg-[#101827] text-slate-300">
       <div className="flex h-20 items-center gap-3 border-b border-slate-800 px-6">
@@ -44,13 +52,14 @@ export default function Sidebar() {
         <nav className="space-y-1">
           {navigation.map((item) => {
             const Icon = item.icon;
+            const active = isActive(item.href);
 
             return (
               <Link
                 key={item.name}
                 href={item.href}
                 className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm transition ${
-                  item.active
+                  active
                     ? "bg-indigo-500/15 font-medium text-indigo-400"
                     : "text-slate-400 hover:bg-slate-800 hover:text-white"
                 }`}

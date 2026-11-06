@@ -2,13 +2,21 @@
 
 import { Bell, Search } from "lucide-react";
 
-export default function Topbar() {
+interface TopbarProps {
+  pageTitle?: string;
+  breadcrumb?: string;
+}
+
+export default function Topbar({
+  pageTitle = "Dashboard",
+  breadcrumb = "Workspace / Overview",
+}: TopbarProps) {
   return (
     <header className="flex h-20 items-center justify-between border-b border-slate-200 bg-white px-8">
       <div>
-        <p className="text-xs text-slate-400">Workspace / Overview</p>
+        <p className="text-xs text-slate-400">{breadcrumb}</p>
         <h2 className="mt-1 text-sm font-semibold text-slate-800">
-          Dashboard
+          {pageTitle}
         </h2>
       </div>
 
