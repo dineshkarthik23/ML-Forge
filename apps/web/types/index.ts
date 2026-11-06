@@ -74,6 +74,41 @@ export interface Dataset {
   updatedAt?: string;
 }
 
+// ─── Experiment ────────────────────────────────────────────────
+
+export interface ExperimentMetrics {
+  accuracy?: number | null;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  roc_auc?: number | null;
+}
+
+export interface ExperimentConfig {
+  problemType?: string;
+  targetColumn?: string;
+  model?: { name?: string };
+}
+
+export interface ExperimentResult {
+  testSamples?: number | null;
+  [key: string]: unknown;
+}
+
+export interface Experiment {
+  id: number;
+  name?: string | null;
+  model: string;
+  status: string; // "PENDING" | "RUNNING" | "COMPLETED" | "FAILED"
+  configJson?: ExperimentConfig | null;
+  metricsJson?: ExperimentMetrics | null;
+  resultJson?: ExperimentResult | null;
+  projectId: number;
+  datasetId: number;
+  createdAt?: string;
+  completedAt?: string | null;
+}
+
 // ─── Preprocessing result ──────────────────────────────────────
 
 export interface PreprocessResult {

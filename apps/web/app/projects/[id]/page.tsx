@@ -33,10 +33,6 @@ import type {
 
 type Tab = "overview" | "datasets" | "experiments";
 
-// ─────────────────────────────────────────────────────────────────
-// Root page
-// ─────────────────────────────────────────────────────────────────
-
 export default function ProjectWorkspacePage() {
   const params = useParams();
   const projectId = Number(params.id);
@@ -240,9 +236,6 @@ export default function ProjectWorkspacePage() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Overview tab
-// ─────────────────────────────────────────────────────────────────
 
 function OverviewTab({
   project,
@@ -327,10 +320,6 @@ function OverviewTab({
     </section>
   );
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Datasets tab
-// ─────────────────────────────────────────────────────────────────
 
 function DatasetsTab({
   projectId,
@@ -519,10 +508,6 @@ function DatasetsTab({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Dataset row (collapsed + expanded detail panel)
-// ─────────────────────────────────────────────────────────────────
-
 function DatasetRow({
   dataset,
   projectId,
@@ -655,10 +640,6 @@ function DatasetRow({
     </div>
   );
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Dataset detail (profile + target + preprocess)
-// ─────────────────────────────────────────────────────────────────
 
 function DatasetDetail({
   dataset,
@@ -1128,9 +1109,6 @@ function DatasetDetail({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Experiments tab (placeholder)
-// ─────────────────────────────────────────────────────────────────
 
 function ExperimentsTab() {
   return (
@@ -1142,9 +1120,6 @@ function ExperimentsTab() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Shared micro-components
-// ─────────────────────────────────────────────────────────────────
 
 function StatChip({
   icon,
